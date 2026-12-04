@@ -60,6 +60,7 @@ Unity 6 기반의 경량, 고성능, 모듈형 게임 개발 툴킷 프레임워
 | **UI** | `Sizzle.Toolkits.UI` | `TypewriterText` | 단어 줄바꿈 튐(Jitter) 없이 전체 레이아웃을 고정한 채 가시성을 밝히는 타이프라이터 | [이동](#412-ui-페이더-롤링-카운터-화면-클램핑-가상-조이스틱-타이프라이터) |
 | **UI** | `Sizzle.Toolkits.UI` | `RecycledScrollView<TData, TCell>`, `RecycledScrollCell<TData>` | 대량 데이터 가상화 재사용 스크롤뷰 (수직/수평, 다단 컬럼, 대각선 시프트, 중앙 감지) | [이동](#412-ui-페이더-롤링-카운터-화면-클램핑-가상-조이스틱-타이프라이터) |
 | **UI** | `Sizzle.Toolkits.UI` | `VirtualJoystick`, `DualFollowSlider`<br>`WorldSpaceUIFollower` | 모바일 가상 조이스틱, 체력바 잔상 슬라이더,<br>월드 타깃 추적 UI | [이동](#412-ui-페이더-롤링-카운터-화면-클램핑-가상-조이스틱-타이프라이터) |
+| **UI** | `Sizzle.Toolkits.UI.RenderFeature` | `UIBlurPanel`, `UIBlurSource`<br>`UIBlurRendererFeature`, `UIBlurSettings` | **[URP]** UGUI Graphic 영역 뒤편 화면 블러 (전역 강도/Tint 설정, 패널별 Tint) | [이동](#8-uiblurpanel-ugui-배경-블러-urp) |
 | **Animations** | `Sizzle.Toolkits.Animations` | `SimpleSpriteAnimation` | 무거운 Animator 없이 Sprite 배열을 순차 재생하는 경량 컴포넌트 | [이동](#41-animations-스프라이트-애니메이션) |
 | **Data** | `Sizzle.Toolkits.Data` | `CSVParser`, `CSVColumnAttribute`<br>`CSVParseConfig`<br>`CSVParseResult<TData>`<br>`DataTable<TKey, TData>`<br>`JSONTableParser<TData>` | RFC 4180 호환 CSV 파서, `[CSVColumn]` 바인딩,<br>`CSVParseConfig` 설정 및 $O(1)$ 기본키 데이터 테이블 | [이동](#43-data-csvjson-파서-및-고속-데이터-테이블) |
 | **Diagnostics** | `Sizzle.Toolkits.Diagnostics` | `Logger`, `PerformanceMonitor`<br>`DebugExtensions`, `DebugHelper`<br>`GizmosEx` | 심각도 로거, 온스크린 실시간 FPS/메모리 모니터,<br>박스/원/부채꼴/화살표 디버그 렌더링 | [이동](#44-diagnostics-로깅-성능-모니터링-디버그-와이어-및-기즈모) |
@@ -120,7 +121,16 @@ com.sizzle.toolkits/
 │   │   ├── TypewriterText.cs          # 줄바꿈 튐 없는 고정 레이아웃 타이프라이터
 │   │   ├── VirtualJoystick.cs         # 모바일 온스크린 가상 조이스틱
 │   │   ├── DualFollowSlider.cs        # 체력바 완충 잔상 슬라이더
-│   │   └── WorldSpaceUIFollower.cs    # 월드 타깃 추적 스크린 UI 팔로워
+│   │   ├── WorldSpaceUIFollower.cs    # 월드 타깃 추적 스크린 UI 팔로워
+│   │   └── RenderFeature/             # (Sizzle.Toolkits.UI.RenderFeature) URP UGUI 배경 블러
+│   │       ├── UIBlurSettings.cs      # 전역 설정 싱글톤 SO (Resources 로드, 에디터 자동 생성)
+│   │       ├── UIBlurSource.cs        # 블러 소스 카메라(UI Camera) 마커 + 영속 블러 텍스처
+│   │       ├── UIBlurPanel.cs         # 블러 영역 지정 컴포넌트 (Graphic)
+│   │       ├── UIBlurRegistry.cs      # 활성 패널 등록부 (패널 없으면 패스 미실행)
+│   │       ├── UIBlurRendererFeature.cs # ScriptableRendererFeature
+│   │       ├── UIBlurRenderPass.cs    # RenderGraph Dual Kawase 블러 패스
+│   │       ├── UIBlurShaderIDs.cs     # 셰이더 프로퍼티 ID
+│   │       └── Shaders/               # BlurKawase(Hidden), BlurPanel(UI) 셰이더
 │   ├── Input/                         # (Sizzle.Toolkits.Input) 입력 유틸리티
 │   │   ├── InputBuffer.cs             # O(1) 고성능 액션 선입력 버퍼
 │   │   ├── InputDeviceDetector.cs     # 입력 장치 변화 및 연결/해제 이벤트 감지기
@@ -429,6 +439,38 @@ public class InventoryScrollView : RecycledScrollView<ItemData, ItemCell>
 }
 ```
 
+#### 8) `UIBlurPanel` (UGUI 배경 블러, URP)
+> **네임스페이스**: `Sizzle.Toolkits.UI.RenderFeature` · URP RenderGraph 전용
+
+`Graphic`(Image/RawImage) 영역 뒤편 화면을 블러합니다. Graphic의 Alpha(스프라이트 모양)가 블러 영역이 되며, 최종 색상은 `Blur × lerp(1, GlobalTint.rgb, GlobalTint.a) × Graphic.color` 입니다.
+
+**구성 (자동)**: Canvas 선택 → `Tools/Sizzle/Toolkits/UI Blur/Setup Selected Canvas`
+
+**구성 (수동)**
+1. UI 전용 카메라 생성 → Render Type `Overlay`, Culling Mask `UI`, Base 카메라의 Stack에 추가 (Base 카메라 Culling Mask에서 `UI` 제외)
+2. UI 카메라에 `UIBlurSource` 추가
+3. Canvas → `Screen Space - Camera`, Render Camera = UI 카메라
+4. UI 카메라가 사용하는 Universal Renderer Data에 `UIBlurRendererFeature` 추가
+5. 블러할 Graphic에 `UIBlurPanel` 추가
+
+전역 설정(블러 강도, Tint, 채도/밝기, 갱신 간격)은 **Project Settings > Sizzle > UI Blur** 에서 편집합니다. (`Assets/Settings/Resources/SizzleUIBlurSettings.asset` 자동 생성)
+
+```csharp
+// 런타임에서 전역 설정 변경 (다음 프레임부터 반영)
+UIBlurSettings.Instance.Iterations = 4;
+UIBlurSettings.Instance.Tint = new Color(0.2f, 0.2f, 0.3f, 0.6f); // Alpha = Tint 적용 강도
+
+// 패널별 Tint = Graphic.color
+m_blurPanel.Tint = new Color(1f, 0.9f, 0.9f, 1f);
+```
+
+**제약 사항**
+- 블러 대상은 UI Camera 이전에 렌더링된 화면(Base 카메라 등)뿐입니다. 같은 UI Camera의 다른 UI는 블러되지 않으며, 겹친 블러 패널끼리도 서로를 블러하지 않습니다.
+- `Screen Space - Overlay` Canvas 미지원 (UI Camera 필수). Built-in RP, Compatibility Mode, XR 미지원.
+- TextMeshPro 및 커스텀 머티리얼을 사용하는 Graphic에는 사용할 수 없습니다 (`UIBlurPanel`이 머티리얼을 교체).
+- 카메라가 백버퍼에 직접 렌더링하는 경우 경고가 출력됩니다. Renderer의 **Intermediate Texture**를 `Always`로 설정하세요.
+- UI Camera의 Post Processing은 끄는 것을 권장합니다. 블러 소스는 스택 공유 버퍼(최종 Post Processing 이전 값)입니다.
+
 ---
 
 ### 4.1 Animations (스프라이트 애니메이션)
@@ -533,6 +575,7 @@ public class CharacterTable : DataTable<string, CharacterData>
 
 * **에디터 도구**:
   - `ScreenTransitionManagerEditor`: 인스펙터 실시간 테스트 및 Abort 제어.
+  - `UIBlurSetupUtility` / `UIBlurPanelEditor` / `UIBlurSettingsProvider`: UI 배경 블러 자동 구성 메뉴(`Tools/Sizzle/Toolkits/UI Blur/...`), 구성 진단 인스펙터, Project Settings > Sizzle > UI Blur 설정 페이지.
   - `SimpleSpriteAnimationEditorUtility`: Project 창에서 다중 선택된 스프라이트/텍스처를 `SimpleSpriteAnimation` 오브젝트로 변환해 현재 씬 또는 프리팹 모드 루트 하위에 생성 (`Assets/Sizzle/Create Simple Sprite Animation`, `Tools/Sizzle/Toolkits/Create Simple Sprite Animation`).
 * **샘플 / 데모 씬**:
   - `Samples/UI/RecycledScrollViewDemoScene.unity` (5개 옵션별 재사용 스크롤뷰 및 버튼 이동 검증)

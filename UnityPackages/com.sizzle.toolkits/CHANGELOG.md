@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.2 - 2026-12-05
+### 신규 기능 (`UI.RenderFeature` 모듈)
+- **UGUI 배경 블러 (`Sizzle.Toolkits.UI.RenderFeature`)**: `Graphic` 영역 뒤편 화면을 블러 처리하는 URP RenderGraph 기반 기능 추가.
+  - **`UIBlurRendererFeature` / `UIBlurRenderPass`**: UI Camera의 UI 렌더링 직전 화면을 Dual Kawase 방식으로 블러하여 카메라별 영속 텍스처(`_SizzleUIBlurTexture`)로 노출. 활성 패널이 없으면 패스 미등록(비용 0).
+  - **`UIBlurSource`**: 블러 소스 카메라(UI Camera) 지정 컴포넌트.
+  - **`UIBlurPanel`**: 블러 영역 지정 컴포넌트. Graphic Alpha(스프라이트 모양)를 마스크로 사용하고 `Graphic.color`를 패널별 Tint로 곱함. Mask/RectMask2D 지원.
+  - **`UIBlurSettings`**: 블러 강도(Downsample/Iterations/Offset), 전역 Tint, 채도/밝기, 갱신 간격을 보관하는 런타임 싱글톤 설정 에셋. 없으면 `Assets/Settings/Resources/SizzleUIBlurSettings.asset`에 자동 생성.
+- **에디터 도구**: Project Settings > Sizzle > UI Blur 설정 페이지, `UIBlurPanel` 구성 진단 인스펙터, `Tools/Sizzle/Toolkits/UI Blur/Setup Selected Canvas` 자동 구성 메뉴(UI Camera 생성·스택 등록·Canvas 연결·Renderer Feature 추가).
+- `Sizzle.Toolkits.Editor` 어셈블리에 URP Runtime / Core Runtime 참조 추가.
+
 ## 0.2.1 - 2026-11-18
 ### 신규 기능 및 개선
 - **에디터 도구 (`Animations` 모듈)**:

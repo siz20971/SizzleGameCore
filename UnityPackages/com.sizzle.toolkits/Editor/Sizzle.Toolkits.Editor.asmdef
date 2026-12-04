@@ -11,7 +11,9 @@
         "GUID:b0214a6008ed146ff8f122a6a9c2f6cc",
         "GUID:7bce08a00b4d54cd694096abadbb897e",
         "GUID:f51ebe6a0ceec4240a699833d6309b23",
-        "GUID:4129704b5a1a13841ba16f230bf24a57"
+        "GUID:4129704b5a1a13841ba16f230bf24a57",
+        "GUID:15fc0a57446b3144c949da3e2b9737a9",
+        "GUID:df380645f10b7bc4b97d4f5eb6303d95"
     ],
     "includePlatforms": [
         "Editor"
